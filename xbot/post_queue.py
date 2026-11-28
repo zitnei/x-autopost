@@ -23,6 +23,13 @@ class QueuedPost:
     text: str
     not_before: datetime | None = None
     priority: bool = False
+    alternatives: tuple[str, ...] = ()
+
+
+def _parse_alternatives(raw: object) -> tuple[str, ...]:
+    if not isinstance(raw, list):
+        return ()
+    return tuple(a.strip() for a in raw if isinstance(a, str) and a.strip())
 
 
 def _parse_time(raw: object, label: str) -> datetime | None:
@@ -45,7 +52,7 @@ def _parse_item(item: object, label: str) -> QueuedPost:
         raise QueueError(f"{label}: text が空です")
     post_id = item.get("id") or text_hash(text)[:12]
     return QueuedPost(str(post_id), text.strip(), _parse_time(item.get("not_before"), label),
-                      bool(item.get("priority", False)))
+                      bool(item.get("priority", False)), _parse_alternatives(item.get("alternatives")))
 
 
 def _read_list(path: Path) -> list:
@@ -82,6 +89,11 @@ def load_all_queues(base: Path) -> tuple[QueuedPost, ...]:
     folder = base / QUEUE_DIR
     files = ([main] if main.exists() else []) + (sorted(folder.glob("*.json")) if folder.is_dir() else [])
     return _check_unique(tuple(post for path in files for post in _load_file(path)))
+
+
+def read_queue_items(path: Path) -> list:
+    """Raw items of one queue file (empty when missing)."""
+    return _read_list(path) if path.exists() else []
 
 
 def write_queue_file(path: Path, items: list[dict]) -> None:

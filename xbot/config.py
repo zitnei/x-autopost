@@ -13,6 +13,9 @@ MAX_POSTS_PER_DAY_CEILING = 24
 MIN_INTERVAL_FLOOR_MINUTES = 30
 
 
+MODES = ("manual", "api")  # manual = Discord に届けて人が押す（無料） / api = X API で自動投稿
+
+
 class ConfigError(ValueError):
     """Raised when configuration is missing or unsafe."""
 
@@ -62,6 +65,13 @@ def load_credentials(env: Mapping[str, str]) -> Credentials:
     if missing:
         raise ConfigError(f"未設定の認証情報があります: {', '.join(missing)}（.env を確認してください）")
     return Credentials(*(env[key].strip() for key in CREDENTIAL_KEYS))
+
+
+def load_mode(env: Mapping[str, str]) -> str:
+    mode = env.get("XBOT_MODE", "").strip().lower() or "manual"
+    if mode not in MODES:
+        raise ConfigError(f"XBOT_MODE は {' / '.join(MODES)} のどれかにしてください（現在: {mode!r}）")
+    return mode
 
 
 def _int(env: Mapping[str, str], key: str, default: int) -> int:

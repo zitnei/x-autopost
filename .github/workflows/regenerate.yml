@@ -1,0 +1,49 @@
+# Discord に届いた案が気に入らないときに「Run workflow」を押すと、AI が作り直して再送します。
+name: xbot-regenerate
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "作り直す投稿のID（空のままなら、最後に届いたもの）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: xbot-state
+  cancel-in-progress: false
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Asia/Tokyo
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+      XBOT_REGENERATE_URL: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/regenerate.yml
+      ITEM_ID: ${{ inputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 作り直して Discord に再送
+        run: python -m xbot regenerate --id "$ITEM_ID"
+
+      - name: 保存
+        run: |
+          git config user.name "xbot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add queue.d
+          if git diff --cached --quiet; then
+            echo "変更なし"
+          else
+            git commit -m "chore: regenerate post options"
+            git push
+          fi

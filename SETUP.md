@@ -1,82 +1,73 @@
-# 初期設定ガイド（最初に1回・約30分）
+# 初期設定ガイド（無料・最初に1回・約15分）
 
-設定が終わると、**PCを切っていても**次のように自動で動きます。
+設定が終わると、**PCを切っていても**次のように動きます。X のAPIキーはいりません。
 
-| いつ | 何が起きるか | あなたの作業 |
+| いつ | 自動でやること | あなたの作業 |
 |---|---|---|
-| 1時間ごと | GitHub の新しいリリースを確認して告知 / 予約ポストを1件投稿（1日2件まで・4時間あけて） | なし |
-| 毎週月曜 9時 | AI が下書きを5件作り「承認待ち」にする | スマホで見て **Merge** を押す（5分） |
-| 投稿・エラー時 | Discord に通知 | 見るだけ |
+| GitHub で新しいリポジトリを公開・Release を作ったとき | AI が README などを読んで告知文を**3案**作り、Discord に届ける | 気に入った案の「▶」をタップ → X で「ポストする」 |
+| 毎日 12:00 と 20:00（変更可） | AI がプロフィールをもとに投稿を**3案**作り、Discord に届ける | 同上 |
+| 案がイマイチなとき | — | 「🔁 作り直す」のリンク → **Run workflow** で新しい3案が届く |
+| 投稿したくないとき | — | 何もしない（投稿されません） |
 
-> ⚠️ キー・パスワード・認証コードは、チャットや人に送らないでください。貼るのは GitHub の「Secrets」だけです。
+> ⚠️ キーやURLは、チャットや人に送らないでください。貼るのは GitHub の「Secrets」だけです。
 
 ---
 
-## 1. X のAPIキーを作る（15分）
+## 1. Discord の通知先を作る（3分）
 
-1. https://developer.x.com にログイン → **Free** プランで開発者登録（利用目的は「自分のアカウントの予約投稿」などでOK）
-2. 自動でできるアプリ（Project / App）を開く → **User authentication settings** → **Set up**
-   - App permissions: **Read and write**
-   - Type of App: **Web App, Automated App or Bot**
-   - Callback URI と Website URL: 自分の GitHub のURL（例 `https://github.com/zitnei`）
-3. **Keys and tokens** タブで次の4つを発行してメモ帳に一時的に控える
-   - API Key / API Key Secret（Consumer Keys）
-   - Access Token / Access Token Secret（**手順2の後に**発行すること。先に作ったものは投稿できません）
+1. Discord で自分用のサーバーを作る（右下の **＋** → **オリジナルの作成** → **自分と友達のため**）
+2. 通知を受けたいチャンネルの ⚙（チャンネルの編集）→ **連携サービス** → **ウェブフックを作成**
+3. できたウェブフックを開いて **ウェブフックURLをコピー**
+4. スマホの Discord アプリで、そのチャンネルの通知を **すべてのメッセージ** にしておく
 
-## 2. Discord の通知先を作る（3分・任意）
+## 2. AI（Gemini）のキーを作る（3分・無料）
 
-1. Discord で自分だけのサーバーを作る（またはある所を使う）
-2. チャンネルの ⚙ → **連携サービス** → **ウェブフック** → **新しいウェブフック** → **URLをコピー**
+1. https://aistudio.google.com/apikey を開いて Google アカウントでログイン
+2. **Create API key** → 表示されたキーをコピー
+   - 無料枠では、送った内容（`profile.md` や作品の説明）が Google の改善に使われることがあります。秘密にしたいことは `profile.md` に書かないでください。
 
-## 3. Gemini（AI）のキーを作る（3分・任意）
-
-1. https://aistudio.google.com/apikey → **Create API key** → コピー
-   - 無料枠では、送った内容（プロフィールや下書き）が Google の改善に使われることがあります。公開して困る内容は `profile.md` に書かないでください。
-
-## 4. GitHub に登録する（5分）
+## 3. GitHub に登録する（5分）
 
 このリポジトリのページで **Settings** を開きます。
 
-**Secrets and variables → Actions → Secrets タブ → New repository secret** で、次を1つずつ登録:
+**Secrets and variables → Actions → Secrets タブ → New repository secret** で2つ登録:
 
 | Name | 中身 |
 |---|---|
-| `X_API_KEY` | API Key |
-| `X_API_SECRET` | API Key Secret |
-| `X_ACCESS_TOKEN` | Access Token |
-| `X_ACCESS_SECRET` | Access Token Secret |
-| `DISCORD_WEBHOOK_URL` | 手順2のURL（任意） |
-| `GEMINI_API_KEY` | 手順3のキー（任意） |
+| `DISCORD_WEBHOOK_URL` | 手順1のURL |
+| `GEMINI_API_KEY` | 手順2のキー |
 
 同じ画面の **Variables タブ → New repository variable**:
 
 | Name | 中身 |
 |---|---|
-| `XBOT_GITHUB_USER` | `zitnei`（リリースを告知したい GitHub ユーザー名） |
-| `XBOT_MAX_POSTS_PER_DAY` | 省略可（既定 2）。慣れたら 3〜5 に |
-| `XBOT_MIN_INTERVAL_MINUTES` | 省略可（既定 240） |
+| `XBOT_GITHUB_USER` | `zitnei`（作品を見張る GitHub ユーザー名） |
+| `XBOT_DAILY_TIMES` | 省略可。定時投稿の時刻（既定 `12:00,20:00`。止めるなら `off`） |
+| `XBOT_MAX_POSTS_PER_DAY` | 省略可。1日に届ける上限（既定 4） |
+| `XBOT_MIN_INTERVAL_MINUTES` | 省略可。届ける間隔（既定 60分） |
 
 **Actions → General** の一番下:
-- Workflow permissions: **Read and write permissions**
-- ✅ **Allow GitHub Actions to create and approve pull requests**
-- **Save**
+- Workflow permissions: **Read and write permissions** → **Save**
 
-登録が終わったら、メモ帳に控えたキーは削除してください。
+## 4. 動作確認（3分）
 
-## 5. 動作確認（3分）
-
-1. **Actions** タブ → **xbot-weekly-drafts** → **Run workflow** → しばらくすると **Pull requests** に下書きが届く
-2. 内容を確認して **Merge pull request**
-3. **Actions** → **xbot-post** → **Run workflow** → 7時〜23時なら1件投稿され、Discord に通知が来ます
+1. **Actions** タブ → 左の **xbot-post** → **Run workflow** → 緑のボタン
+2. 1回目は「今ある作品を記録するだけ」なので、作品の告知は来ません（昔の作品が一気に届かないようにするため）
+3. 12:00〜15:00 または 20:00〜23:00 の間に実行すると、定時投稿の3案が Discord に届きます
+4. 届いた「▶」をタップ → X が開いて文章が入っていればOK（テストなら投稿せずに閉じて大丈夫）
 
 ## 普段の使い方
 
-- **毎週月曜**: Discord に「下書きができました」が来たら、スマホの GitHub アプリで開いて Merge するだけ
-- **自分で書きたいとき**: `queue.json` に追記（GitHub の画面から直接編集できます）
+- **何もしなくていい**: 作品を公開すれば告知案が、決まった時間には日常の案が届きます
+- **届いたら**: 気に入った案の「▶」→ X で内容を確認 →「ポストする」
+- **作り直したい**: 届いたメッセージの「🔁 作り直す」→ **Run workflow**（最後に届いた投稿が作り直されます）
+- **自分で書いた文章を予約したい**: `queue.json` に追記（GitHub の画面から編集できます）
+- **AIに自分らしく書かせたい**: `profile.md` を書き換える
 - **止めたいとき**: リポジトリに `STOP` という名前の空ファイルを作る（消すと再開）
-- **リリース告知**: いつも通り GitHub で Release を作るだけ
 
 ## 注意
 
-- GitHub は、60日間リポジトリに動きがないと定期実行を自動で止めることがあります。止まったら Actions 画面のボタンで再開できます。
-- このリポジトリは公開されているので、`queue.json` や下書きは投稿前でも誰でも見られます。キー類は Secrets に入っているので見られません。
+- GitHub の定期実行は混雑で数分〜数十分遅れることがあります。
+- 60日間リポジトリに動きがないと、GitHub が定期実行を止めることがあります。止まったら Actions 画面のボタンで再開できます（定時投稿があれば毎日動きがあるので、普通は止まりません）。
+- このリポジトリは公開されているので、届く前の投稿案も誰でも見られます。キー類は Secrets に入っているので見られません。
+- 将来 X API（有料の可能性あり）で完全自動にしたくなったら、Variables に `XBOT_MODE` = `api` と X のキー4つ（`X_API_KEY` など）を Secrets に入れるだけで切り替わります。

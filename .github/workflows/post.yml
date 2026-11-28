@@ -1,10 +1,14 @@
-# 1時間ごとに「GitHubの新リリース確認 → 条件を満たせば1件投稿 → 履歴を保存」を行います。
+# 1時間ごとに:
+#   1. GitHub の新しい作品（公開・リリース）を見つけたら AI が告知文を3案作る
+#   2. 決まった時間（既定 12:00 / 20:00）なら AI が日常の投稿を3案作る
+#   3. 投稿してよい時間・間隔なら Discord に届ける（「ポストする」はあなたが押す）
+#   4. 履歴を保存
 name: xbot-post
 
 on:
   schedule:
-    - cron: "17 * * * *"   # 毎時17分（UTC）。投稿の上限・間隔はボット側で守ります
-  workflow_dispatch: {}     # Actions 画面から手動実行もできます
+    - cron: "5 * * * *"   # 毎時5分（GitHub の混雑で数分〜数十分遅れることがあります）
+  workflow_dispatch: {}
 
 permissions:
   contents: write
@@ -19,26 +23,34 @@ jobs:
     timeout-minutes: 10
     env:
       TZ: Asia/Tokyo
+      XBOT_MODE: ${{ vars.XBOT_MODE || 'manual' }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+      GITHUB_TOKEN: ${{ github.token }}
+      XBOT_GITHUB_USER: ${{ vars.XBOT_GITHUB_USER }}
+      XBOT_DAILY_TIMES: ${{ vars.XBOT_DAILY_TIMES || '12:00,20:00' }}
+      XBOT_MAX_POSTS_PER_DAY: ${{ vars.XBOT_MAX_POSTS_PER_DAY || '4' }}
+      XBOT_MIN_INTERVAL_MINUTES: ${{ vars.XBOT_MIN_INTERVAL_MINUTES || '60' }}
+      XBOT_REGENERATE_URL: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/regenerate.yml
+      # XBOT_MODE=api にしたときだけ使います（有料の可能性あり）
       X_API_KEY: ${{ secrets.X_API_KEY }}
       X_API_SECRET: ${{ secrets.X_API_SECRET }}
       X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
       X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
-      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-      GITHUB_TOKEN: ${{ github.token }}
-      XBOT_GITHUB_USER: ${{ vars.XBOT_GITHUB_USER }}
-      XBOT_MAX_POSTS_PER_DAY: ${{ vars.XBOT_MAX_POSTS_PER_DAY || '2' }}
-      XBOT_MIN_INTERVAL_MINUTES: ${{ vars.XBOT_MIN_INTERVAL_MINUTES || '240' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: GitHub の新しいリリースを確認
-        if: env.XBOT_GITHUB_USER != ''
-        run: python -m xbot releases
+      - name: GitHub の新しい作品を確認
+        run: python -m xbot works
 
-      - name: 投稿
+      - name: 定時の投稿案を作成
+        run: python -m xbot daily
+
+      - name: Discord に届ける
         run: python -m xbot run --live
 
       - name: 履歴を保存
@@ -46,7 +58,7 @@ jobs:
         run: |
           git config user.name "xbot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in state.json seen_releases.json queue.d; do
+          for f in state.json seen_works.json queue.d; do
             if [ -e "$f" ]; then git add "$f"; fi
           done
           if git diff --cached --quiet; then

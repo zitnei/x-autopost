@@ -1,22 +1,24 @@
-"""Command line entry: check / run / loop / whoami."""
+"""Command line entry: check / run / loop / whoami / works / daily / regenerate / drafts."""
 from __future__ import annotations
 
 import argparse
+import re
 import logging
 import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Callable, Mapping, Protocol
 
+from xbot.announce import announce_new_works, make_daily_posts, regenerate
 from xbot.client import RateLimitedError, XApiError, XClient
-from xbot.config import ConfigError, Credentials, load_credentials, load_env, load_limits
+from xbot.config import ConfigError, load_credentials, load_env, load_limits, load_mode
 from xbot.drafts import run_drafts
+from xbot.handoff import ManualPoster
 from xbot.net import NetError
 from xbot.notify import notify
 from xbot.post_queue import QueuedPost, QueueError, load_all_queues
-from xbot.releases import DEFAULT_TEMPLATE, check_releases
 from xbot.safety import due_posts, global_block_reason, item_problems
 from xbot.state import BotState, PostRecord, StateError, load_state, save_state
 from xbot.textutil import text_hash
@@ -33,7 +35,21 @@ class Poster(Protocol):
     def post_tweet(self, text: str) -> str: ...
 
 
-ClientFactory = Callable[[Credentials], Poster]
+ClientFactory = Callable[[Mapping[str, str]], Poster]
+_ID_RE = re.compile(r"^[A-Za-z0-9_-]{0,64}$")
+
+
+def make_poster(env: Mapping[str, str]) -> Poster:
+    """manual（既定・無料）: Discord に届けて人が押す / api: X API で自動投稿。"""
+    if load_mode(env) == "api":
+        return XClient(load_credentials(env))
+    return ManualPoster(env.get("DISCORD_WEBHOOK_URL", "").strip(),
+                        regenerate_url=env.get("XBOT_REGENERATE_URL", "").strip())
+
+
+def _deliver(poster: Poster, post: QueuedPost) -> str:
+    publish = getattr(poster, "publish", None)
+    return publish(post) if callable(publish) else poster.post_tweet(post.text)
 
 
 @dataclass(frozen=True)
@@ -86,9 +102,11 @@ def run_once(base: Path, now: datetime, live: bool, client_factory: ClientFactor
         return RunResult("idle", "今投稿できるポストはありません")
     if not live:
         return RunResult("dry-run", f"[お試し] 次に投稿される内容 [{post.post_id}]: {post.text}")
-    tweet_id = client_factory(load_credentials(env)).post_tweet(post.text)
+    tweet_id = _deliver(client_factory(env), post)
     record = PostRecord(post.post_id, text_hash(post.text), tweet_id, now)
     save_state(paths.state, state.with_record(record))
+    if tweet_id.startswith("manual-"):
+        return RunResult("posted", f"Discord に投稿案を送りました [{post.post_id}]（「ポストする」はあなたが押します）")
     return RunResult("posted", f"投稿しました [{post.post_id}]: https://x.com/i/web/status/{tweet_id}")
 
 
@@ -154,8 +172,8 @@ def cmd_check(base: Path) -> int:
     return 0
 
 
-def _default_factory(creds: Credentials) -> Poster:
-    return XClient(creds)
+def _default_factory(env: Mapping[str, str]) -> Poster:
+    return make_poster(env)
 
 
 def _setup_logging(log_path: Path) -> None:
@@ -170,6 +188,17 @@ def _setup_logging(log_path: Path) -> None:
     log.setLevel(logging.INFO)
 
 
+def cmd_regenerate(base: Path, env: Mapping[str, str], item_id: str) -> int:
+    if not _ID_RE.match(item_id):
+        raise ValueError(f"ID の形式が不正です: {item_id!r}")
+    post = regenerate(base, env, item_id)
+    poster = ManualPoster(env.get("DISCORD_WEBHOOK_URL", "").strip(),
+                          regenerate_url=env.get("XBOT_REGENERATE_URL", "").strip())
+    poster.publish(post)
+    log.info("作り直した案を Discord に送りました [%s]", post.post_id)
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="xbot", description="X 公式APIによる安全な予約投稿ボット")
     parser.add_argument("--dir", type=Path, default=Path.cwd(), help="queue.json / .env があるフォルダ")
@@ -180,7 +209,10 @@ def _parser() -> argparse.ArgumentParser:
         cmd = sub.add_parser(name, help=desc)
         cmd.add_argument("--live", action="store_true", help="本当に投稿する（無しならお試し）")
     sub.choices["loop"].add_argument("--every", type=int, default=15, help="確認間隔（分）")
-    sub.add_parser("releases", help="GitHub の新しいリリースを告知キューに追加")
+    sub.add_parser("works", help="GitHub の新しい作品（公開・リリース）の告知案をAIで作成")
+    sub.add_parser("daily", help="決まった時間なら、AIで日常の投稿案を作成")
+    regen = sub.add_parser("regenerate", help="届いた投稿案をAIで作り直して Discord に再送")
+    regen.add_argument("--id", default="", help="作り直す投稿のID（空なら最後に届いたもの）")
     drafts = sub.add_parser("drafts", help="AI(Gemini)で下書きを作成し queue.d/ に保存")
     drafts.add_argument("--count", type=int, default=5, help="作る件数（最大10）")
     return parser
@@ -194,17 +226,20 @@ def _dispatch(args: argparse.Namespace, base: Path, env: dict[str, str]) -> int:
         return 0
     if args.command == "loop":
         return run_loop(base, args.live, args.every, _default_factory)
-    if args.command == "releases":
-        user = env.get("XBOT_GITHUB_USER", "").strip()
-        template = env.get("XBOT_RELEASE_TEMPLATE", "").replace("\\n", "\n") or DEFAULT_TEMPLATE
-        check_releases(base, user, env.get("GITHUB_TOKEN", "").strip(), template=template)
+    if args.command == "works":
+        announce_new_works(base, env)
         return 0
+    if args.command == "daily":
+        make_daily_posts(base, env, datetime.now().astimezone())
+        return 0
+    if args.command == "regenerate":
+        return cmd_regenerate(base, env, args.id.strip())
     if args.command == "drafts":
         run_drafts(base, env, args.count, ng_words=load_ng_words(Paths(base).ng_words))
         return 0
     result = run_once(base, datetime.now().astimezone(), args.live, _default_factory)
     log.info("%s", result.message)
-    if result.status == "posted":
+    if result.status == "posted" and load_mode(env) == "api":
         notify(env.get("DISCORD_WEBHOOK_URL", ""), f"✅ {result.message}")
     return 0
 

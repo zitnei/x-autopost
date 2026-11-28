@@ -8,7 +8,6 @@ from pathlib import Path
 from xbot.drafts import build_prompt, parse_drafts, run_drafts
 from xbot.notify import notify
 from xbot.post_queue import QueuedPost, QueueError, append_to_queue, load_all_queues
-from xbot.releases import check_releases, format_release, Release
 from xbot.safety import due_posts
 from xbot.state import BotState
 
@@ -61,48 +60,6 @@ class QueueFolderTest(unittest.TestCase):
     def test_priority_posts_come_first(self):
         queue = (QueuedPost("a", "A"), QueuedPost("b", "B", priority=True))
         self.assertEqual([p.post_id for p in due_posts(queue, BotState(), NOW)], ["b", "a"])
-
-
-class ReleasesTest(unittest.TestCase):
-    def setUp(self):
-        self.base = Path(tempfile.mkdtemp())
-        self.routes = {
-            "/users/zitnei/repos": (200, [
-                {"full_name": "zitnei/app", "name": "app", "fork": False, "archived": False},
-                {"full_name": "zitnei/forked", "name": "forked", "fork": True, "archived": False},
-            ]),
-            "/repos/zitnei/app/releases": (200, [
-                {"id": 1, "tag_name": "v1.0", "name": "v1.0", "html_url": "https://github.com/zitnei/app/releases/v1.0",
-                 "draft": False, "prerelease": False},
-            ]),
-        }
-
-    def test_first_run_is_baseline_only(self):
-        self.assertEqual(check_releases(self.base, "zitnei", "", router(self.routes)), 0)
-        self.assertTrue((self.base / "seen_releases.json").exists())
-        self.assertFalse((self.base / "queue.d" / "releases.json").exists())
-
-    def test_new_release_is_queued_with_priority(self):
-        check_releases(self.base, "zitnei", "", router(self.routes))
-        self.routes["/repos/zitnei/app/releases"] = (200, [
-            {"id": 2, "tag_name": "v1.1", "name": "大型アップデート", "html_url": "https://github.com/zitnei/app/releases/v1.1",
-             "draft": False, "prerelease": False},
-            {"id": 3, "tag_name": "v2.0-beta", "name": "", "html_url": "u", "draft": False, "prerelease": True},
-        ])
-        self.assertEqual(check_releases(self.base, "zitnei", "", router(self.routes)), 1)
-        posts = load_all_queues(self.base)
-        self.assertEqual(posts[0].post_id, "release-2")
-        self.assertTrue(posts[0].priority)
-        self.assertIn("v1.1", posts[0].text)
-        self.assertEqual(check_releases(self.base, "zitnei", "", router(self.routes)), 0)
-
-    def test_invalid_user_rejected(self):
-        with self.assertRaises(ValueError):
-            check_releases(self.base, "../evil", "", router(self.routes))
-
-    def test_format_skips_title_equal_to_tag(self):
-        text = format_release(Release(1, "app", "v1.0", "v1.0", "https://x"))
-        self.assertEqual(text.count("v1.0"), 1)
 
 
 class DraftsTest(unittest.TestCase):
