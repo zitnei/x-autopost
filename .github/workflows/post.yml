@@ -1,0 +1,57 @@
+# 1時間ごとに「GitHubの新リリース確認 → 条件を満たせば1件投稿 → 履歴を保存」を行います。
+name: xbot-post
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # 毎時17分（UTC）。投稿の上限・間隔はボット側で守ります
+  workflow_dispatch: {}     # Actions 画面から手動実行もできます
+
+permissions:
+  contents: write
+
+concurrency:
+  group: xbot-state
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Asia/Tokyo
+      X_API_KEY: ${{ secrets.X_API_KEY }}
+      X_API_SECRET: ${{ secrets.X_API_SECRET }}
+      X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+      X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      GITHUB_TOKEN: ${{ github.token }}
+      XBOT_GITHUB_USER: ${{ vars.XBOT_GITHUB_USER }}
+      XBOT_MAX_POSTS_PER_DAY: ${{ vars.XBOT_MAX_POSTS_PER_DAY || '2' }}
+      XBOT_MIN_INTERVAL_MINUTES: ${{ vars.XBOT_MIN_INTERVAL_MINUTES || '240' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: GitHub の新しいリリースを確認
+        if: env.XBOT_GITHUB_USER != ''
+        run: python -m xbot releases
+
+      - name: 投稿
+        run: python -m xbot run --live
+
+      - name: 履歴を保存
+        if: always()
+        run: |
+          git config user.name "xbot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in state.json seen_releases.json queue.d; do
+            if [ -e "$f" ]; then git add "$f"; fi
+          done
+          if git diff --cached --quiet; then
+            echo "変更なし"
+          else
+            git commit -m "chore: update bot state"
+            git push
+          fi

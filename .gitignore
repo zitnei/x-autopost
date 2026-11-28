@@ -1,0 +1,4 @@
+.env
+xbot.log
+*.tmp
+__pycache__/
