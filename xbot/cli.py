@@ -15,7 +15,7 @@ from xbot.announce import announce_new_works, make_daily_posts, regenerate
 from xbot.client import RateLimitedError, XApiError, XClient
 from xbot.config import ConfigError, load_credentials, load_env, load_limits, load_mode
 from xbot.drafts import run_drafts
-from xbot.handoff import ManualPoster
+from xbot.handoff import ManualPoster, WorkerPoster
 from xbot.net import NetError
 from xbot.notify import notify
 from xbot.post_queue import QueuedPost, QueueError, load_all_queues
@@ -43,6 +43,8 @@ def make_poster(env: Mapping[str, str]) -> Poster:
     """manual（既定・無料）: Discord に届けて人が押す / api: X API で自動投稿。"""
     if load_mode(env) == "api":
         return XClient(load_credentials(env))
+    if env.get("XBOT_WORKER_URL", "").strip():
+        return WorkerPoster(env["XBOT_WORKER_URL"].strip(), env.get("XBOT_WORKER_SECRET", "").strip())
     return ManualPoster(env.get("DISCORD_WEBHOOK_URL", "").strip(),
                         regenerate_url=env.get("XBOT_REGENERATE_URL", "").strip())
 
@@ -192,9 +194,8 @@ def cmd_regenerate(base: Path, env: Mapping[str, str], item_id: str) -> int:
     if not _ID_RE.match(item_id):
         raise ValueError(f"ID の形式が不正です: {item_id!r}")
     post = regenerate(base, env, item_id)
-    poster = ManualPoster(env.get("DISCORD_WEBHOOK_URL", "").strip(),
-                          regenerate_url=env.get("XBOT_REGENERATE_URL", "").strip())
-    poster.publish(post)
+    poster = make_poster({**env, "XBOT_MODE": "manual"})
+    _deliver(poster, post)
     log.info("作り直した案を Discord に送りました [%s]", post.post_id)
     return 0
 

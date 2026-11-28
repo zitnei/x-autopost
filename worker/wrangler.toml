@@ -1,0 +1,14 @@
+# Discord ボタン用の Cloudflare Worker（無料枠で動きます）
+name = "xbot-discord"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+# 投稿文を一時保存する場所（30日で自動削除）。
+# `npx wrangler kv namespace create TEXTS` で表示された id に置き換えてください。
+[[kv_namespaces]]
+binding = "TEXTS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# 秘密の値は `npx wrangler secret put 名前` で登録します（このファイルには書かない）:
+#   DISCORD_PUBLIC_KEY / DISCORD_APPLICATION_ID / DISCORD_BOT_TOKEN / DISCORD_CHANNEL_ID
+#   DISCORD_OWNER_ID（任意） / DELIVER_SECRET / GEMINI_API_KEY

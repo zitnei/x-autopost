@@ -23,6 +23,8 @@ jobs:
     env:
       TZ: Asia/Tokyo
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      XBOT_WORKER_URL: ${{ vars.XBOT_WORKER_URL }}
+      XBOT_WORKER_SECRET: ${{ secrets.XBOT_WORKER_SECRET }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
       XBOT_REGENERATE_URL: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/regenerate.yml

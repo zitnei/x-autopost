@@ -97,5 +97,41 @@ class ManualRunTest(unittest.TestCase):
         self.assertEqual(load_state(base / "state.json").records[0].post_id, "p1")
 
 
+class WorkerPosterTest(unittest.TestCase):
+    URL = "https://xbot.example.workers.dev"
+
+    def test_delivers_with_secret_and_title(self):
+        from xbot.handoff import WorkerPoster
+        calls = []
+
+        def transport(method, url, headers, body):
+            calls.append((url, headers, json.loads(body)))
+            return 200, {}, b'{"ok": true}'
+
+        ref = WorkerPoster(self.URL, "secret", transport).publish(
+            QueuedPost("release-5", "新リリース", alternatives=("案2",)))
+        self.assertTrue(ref.startswith("manual-"))
+        url, headers, body = calls[0]
+        self.assertEqual(url, f"{self.URL}/deliver")
+        self.assertEqual(headers["Authorization"], "Bearer secret")
+        self.assertEqual(body["texts"], ["新リリース", "案2"])
+        self.assertIn("作品", body["title"])
+
+    def test_failure_raises(self):
+        from xbot.handoff import WorkerPoster
+        with self.assertRaises(XApiError):
+            WorkerPoster(self.URL, "secret", lambda *a: (401, {}, b"{}")).post_tweet("x")
+
+    def test_rejects_insecure_url(self):
+        from xbot.handoff import WorkerPoster
+        with self.assertRaises(XApiError):
+            WorkerPoster("http://example.com", "secret", lambda *a: (200, {}, b"{}")).post_tweet("x")
+
+    def test_factory_prefers_worker(self):
+        from xbot.handoff import WorkerPoster
+        env = {"XBOT_WORKER_URL": self.URL, "XBOT_WORKER_SECRET": "s", "DISCORD_WEBHOOK_URL": HOOK}
+        self.assertIsInstance(make_poster(env), WorkerPoster)
+
+
 if __name__ == "__main__":
     unittest.main()

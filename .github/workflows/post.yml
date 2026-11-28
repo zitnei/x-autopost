@@ -25,6 +25,8 @@ jobs:
       TZ: Asia/Tokyo
       XBOT_MODE: ${{ vars.XBOT_MODE || 'manual' }}
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      XBOT_WORKER_URL: ${{ vars.XBOT_WORKER_URL }}
+      XBOT_WORKER_SECRET: ${{ secrets.XBOT_WORKER_SECRET }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
       GITHUB_TOKEN: ${{ github.token }}

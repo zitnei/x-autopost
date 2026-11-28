@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from xbot.client import Transport, XApiError, urllib_transport
+from xbot.net import NetError, request_json
 from xbot.notify import DISCORD_LIMIT, notify
 from xbot.post_queue import QueuedPost
 
@@ -50,6 +51,37 @@ class ManualPoster:
         for index, text in enumerate(options, start=1):
             if not notify(self.webhook_url, _option_message(index, text), self.transport):
                 log.warning("案%d を Discord に送れませんでした", index)
+        return f"manual-{int(time.time())}"
+
+    def post_tweet(self, text: str) -> str:
+        return self.publish(QueuedPost("manual", text))
+
+
+def _title_for(post_id: str) -> str:
+    if post_id.startswith(("repo-", "release-")):
+        return "🆕 新しい作品の告知です"
+    if post_id.startswith("daily-"):
+        return "🕛 定時の投稿です"
+    return "投稿の時間です"
+
+
+@dataclass(frozen=True)
+class WorkerPoster:
+    """Sends options to the Cloudflare Worker, which posts a Discord message with real buttons."""
+    worker_url: str
+    secret: str
+    transport: Transport = urllib_transport
+
+    def publish(self, post: QueuedPost) -> str:
+        base = self.worker_url.rstrip("/")
+        if not base.startswith("https://") or not self.secret:
+            raise XApiError(0, "XBOT_WORKER_URL（https://…）と XBOT_WORKER_SECRET を設定してください")
+        payload = {"title": _title_for(post.post_id), "texts": [post.text, *post.alternatives]}
+        try:
+            request_json("POST", f"{base}/deliver", {"Authorization": f"Bearer {self.secret}"},
+                         payload, self.transport)
+        except NetError as exc:
+            raise XApiError(0, f"Discord ボタン用 Worker に届けられませんでした: {exc}") from exc
         return f"manual-{int(time.time())}"
 
     def post_tweet(self, text: str) -> str:

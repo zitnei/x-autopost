@@ -1,73 +1,141 @@
-# 初期設定ガイド（無料・最初に1回・約15分）
+# 初期設定ガイド（無料・最初に1回・約30分）
 
-設定が終わると、**PCを切っていても**次のように動きます。X のAPIキーはいりません。
+設定が終わると、**PCを切っていても**こう動きます。X のAPIキーはいりません。
 
-| いつ | 自動でやること | あなたの作業 |
-|---|---|---|
-| GitHub で新しいリポジトリを公開・Release を作ったとき | AI が README などを読んで告知文を**3案**作り、Discord に届ける | 気に入った案の「▶」をタップ → X で「ポストする」 |
-| 毎日 12:00 と 20:00（変更可） | AI がプロフィールをもとに投稿を**3案**作り、Discord に届ける | 同上 |
-| 案がイマイチなとき | — | 「🔁 作り直す」のリンク → **Run workflow** で新しい3案が届く |
-| 投稿したくないとき | — | 何もしない（投稿されません） |
+```
+📣 新しい作品の告知です
+┌ 案1 ──────────────────┐
+│ 新しく「〇〇」を公開しました！… │
+└───────────────────────┘
+[▶ 案1をポスト画面で開く] [✏️ 編集]
+[▶ 案2をポスト画面で開く] [✏️ 編集]
+[▶ 案3をポスト画面で開く] [✏️ 編集]
+[🔁 作り直す]
+```
 
-> ⚠️ キーやURLは、チャットや人に送らないでください。貼るのは GitHub の「Secrets」だけです。
+| ボタン | 何が起きるか |
+|---|---|
+| ▶ ポスト画面で開く | 文章が入った状態で X が開く → 確認して **「ポストする」** を押す |
+| ✏️ 編集 | Discord の中で文章を直せる → 直した文章で「▶」が届く |
+| 🔁 作り直す | その場で AI が新しい3案を作って届ける |
+
+届くタイミング: GitHub で新しいリポジトリを公開・Release を作ったとき / 毎日 12:00 と 20:00（変更可）
+
+> ⚠️ キー・トークン・パスワードは、チャットや人に送らないでください。貼るのは各サービスの設定画面か、自分のターミナルだけです。
 
 ---
 
-## 1. Discord の通知先を作る（3分）
+## 1. Discord のボットを作る（10分）
 
-1. Discord で自分用のサーバーを作る（右下の **＋** → **オリジナルの作成** → **自分と友達のため**）
-2. 通知を受けたいチャンネルの ⚙（チャンネルの編集）→ **連携サービス** → **ウェブフックを作成**
-3. できたウェブフックを開いて **ウェブフックURLをコピー**
-4. スマホの Discord アプリで、そのチャンネルの通知を **すべてのメッセージ** にしておく
+1. Discord で自分用のサーバーと、通知用のチャンネルを作る
+2. **ユーザー設定 → 詳細設定 → 開発者モード** をオン
+3. 通知用チャンネルを右クリック → **チャンネルIDをコピー**（メモ帳へ）
+4. 自分のアイコンを右クリック → **ユーザーIDをコピー**（メモ帳へ。他人がボタンを押せないようにするため）
+5. https://discord.com/developers/applications → **New Application**（名前は `xbot` など）
+6. **General Information** で **APPLICATION ID** と **PUBLIC KEY** をコピー（メモ帳へ）
+7. 左の **Bot** → **Reset Token** → トークンをコピー（メモ帳へ。**絶対に人に見せない**）
+8. 左の **OAuth2** → **OAuth2 URL Generator**
+   - SCOPES: **bot**
+   - BOT PERMISSIONS: **View Channels**, **Send Messages**, **Embed Links**
+   - 一番下のURLを開いて、自分のサーバーに追加
 
 ## 2. AI（Gemini）のキーを作る（3分・無料）
 
-1. https://aistudio.google.com/apikey を開いて Google アカウントでログイン
-2. **Create API key** → 表示されたキーをコピー
-   - 無料枠では、送った内容（`profile.md` や作品の説明）が Google の改善に使われることがあります。秘密にしたいことは `profile.md` に書かないでください。
+https://aistudio.google.com/apikey → **Create API key** → コピー（メモ帳へ）
 
-## 3. GitHub に登録する（5分）
+- 無料枠では、送った内容（`profile.md` や作品の説明）が Google の改善に使われることがあります。
 
-このリポジトリのページで **Settings** を開きます。
+## 3. ボタン用のプログラム（Cloudflare Worker）を公開する（10分・無料）
 
-**Secrets and variables → Actions → Secrets タブ → New repository secret** で2つ登録:
+1. https://dash.cloudflare.com/sign-up で無料アカウントを作る
+2. PC のターミナルで `x-autopost/worker` フォルダを開いて、順番に実行:
+
+```bash
+npx wrangler login
+```
+（ブラウザが開くので Cloudflare で「Allow」）
+
+```bash
+npx wrangler kv namespace create TEXTS
+```
+表示された `id = "..."` を `wrangler.toml` の `REPLACE_WITH_KV_NAMESPACE_ID` と置き換える
+
+3. 秘密の値を登録（1つずつ実行して、聞かれたらメモ帳の値を貼り付けて Enter）:
+
+```bash
+npx wrangler secret put DISCORD_PUBLIC_KEY
+```
+```bash
+npx wrangler secret put DISCORD_APPLICATION_ID
+```
+```bash
+npx wrangler secret put DISCORD_BOT_TOKEN
+```
+```bash
+npx wrangler secret put DISCORD_CHANNEL_ID
+```
+```bash
+npx wrangler secret put DISCORD_OWNER_ID
+```
+```bash
+npx wrangler secret put GEMINI_API_KEY
+```
+```bash
+npx wrangler secret put DELIVER_SECRET
+```
+（`DELIVER_SECRET` は自分で決める長いランダムな文字列。40文字くらいの英数字。GitHub にも同じものを登録します）
+
+4. 公開:
+
+```bash
+npx wrangler deploy
+```
+最後に表示される `https://xbot-discord.〇〇.workers.dev` をメモ
+
+5. Discord の Developer Portal に戻って **General Information → Interactions Endpoint URL** に
+   `https://xbot-discord.〇〇.workers.dev/interactions` を入れて **Save Changes**（緑のメッセージが出ればOK）
+
+## 4. GitHub に登録する（5分）
+
+このリポジトリの **Settings → Secrets and variables → Actions**
+
+**Secrets タブ → New repository secret**:
 
 | Name | 中身 |
 |---|---|
-| `DISCORD_WEBHOOK_URL` | 手順1のURL |
+| `XBOT_WORKER_SECRET` | 手順3の `DELIVER_SECRET` と同じ文字列 |
 | `GEMINI_API_KEY` | 手順2のキー |
 
-同じ画面の **Variables タブ → New repository variable**:
+**Variables タブ → New repository variable**:
 
 | Name | 中身 |
 |---|---|
-| `XBOT_GITHUB_USER` | `zitnei`（作品を見張る GitHub ユーザー名） |
-| `XBOT_DAILY_TIMES` | 省略可。定時投稿の時刻（既定 `12:00,20:00`。止めるなら `off`） |
-| `XBOT_MAX_POSTS_PER_DAY` | 省略可。1日に届ける上限（既定 4） |
-| `XBOT_MIN_INTERVAL_MINUTES` | 省略可。届ける間隔（既定 60分） |
+| `XBOT_WORKER_URL` | `https://xbot-discord.〇〇.workers.dev` |
+| `XBOT_GITHUB_USER` | `zitnei` |
+| `XBOT_DAILY_TIMES` | 省略可（既定 `12:00,20:00`。止めるなら `off`） |
 
-**Actions → General** の一番下:
-- Workflow permissions: **Read and write permissions** → **Save**
+**Settings → Actions → General** の一番下: **Read and write permissions** → **Save**
 
-## 4. 動作確認（3分）
+最後に、メモ帳の値は削除してください。
 
-1. **Actions** タブ → 左の **xbot-post** → **Run workflow** → 緑のボタン
-2. 1回目は「今ある作品を記録するだけ」なので、作品の告知は来ません（昔の作品が一気に届かないようにするため）
-3. 12:00〜15:00 または 20:00〜23:00 の間に実行すると、定時投稿の3案が Discord に届きます
-4. 届いた「▶」をタップ → X が開いて文章が入っていればOK（テストなら投稿せずに閉じて大丈夫）
+## 5. 動作確認
+
+1. **Actions → xbot-post → Run workflow**
+2. 1回目は「今ある作品を記録するだけ」（昔の作品が一気に届かないように）
+3. 12:00〜15:00 / 20:00〜23:00 に実行すると、定時投稿の3案がボタン付きで届きます
+4. 「✏️ 編集」「🔁 作り直す」「▶」を試してみてください（▶ で開いた X は、投稿せず閉じてもOK）
 
 ## 普段の使い方
 
 - **何もしなくていい**: 作品を公開すれば告知案が、決まった時間には日常の案が届きます
-- **届いたら**: 気に入った案の「▶」→ X で内容を確認 →「ポストする」
-- **作り直したい**: 届いたメッセージの「🔁 作り直す」→ **Run workflow**（最後に届いた投稿が作り直されます）
-- **自分で書いた文章を予約したい**: `queue.json` に追記（GitHub の画面から編集できます）
-- **AIに自分らしく書かせたい**: `profile.md` を書き換える
-- **止めたいとき**: リポジトリに `STOP` という名前の空ファイルを作る（消すと再開）
+- **届いたら**: ▶ → X で確認 →「ポストする」。直したければ ✏️、全部ダメなら 🔁
+- **投稿しないなら**: 放っておくだけ
+- **AI を自分らしく**: `profile.md` を書き換える
+- **止めたい**: リポジトリに `STOP` という空ファイルを作る（消すと再開）
 
-## 注意
+## 補足
 
-- GitHub の定期実行は混雑で数分〜数十分遅れることがあります。
-- 60日間リポジトリに動きがないと、GitHub が定期実行を止めることがあります。止まったら Actions 画面のボタンで再開できます（定時投稿があれば毎日動きがあるので、普通は止まりません）。
-- このリポジトリは公開されているので、届く前の投稿案も誰でも見られます。キー類は Secrets に入っているので見られません。
-- 将来 X API（有料の可能性あり）で完全自動にしたくなったら、Variables に `XBOT_MODE` = `api` と X のキー4つ（`X_API_KEY` など）を Secrets に入れるだけで切り替わります。
+- ボタン用 Worker なしでも動きます（`DISCORD_WEBHOOK_URL` だけ登録すると、ボタンの代わりにリンクで届きます）。
+- GitHub の定期実行は数分〜数十分遅れることがあります。
+- このリポジトリは公開なので、届く前の投稿案は誰でも見られます。気になる場合は Settings で Private にしても動きます。
+- 将来 X API で完全自動にしたくなったら、Variables に `XBOT_MODE` = `api`、Secrets に X のキー4つを入れると切り替わります（有料の可能性あり）。
